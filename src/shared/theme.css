@@ -1,0 +1,135 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    @apply border-base-700;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-base-950 text-zinc-400 antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "tnum";
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: default;
+  }
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  ::selection {
+    @apply bg-accent-600/40 text-white;
+  }
+  ::-webkit-scrollbar {
+    width: 11px;
+    height: 11px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-base-600;
+    border: 3px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-base-500;
+  }
+  input,
+  button,
+  select {
+    font-family: inherit;
+  }
+  /* Text fields get no focus ring — the caret is the affordance. Buttons keep a faint one
+     so keyboard navigation is still followable. */
+  input:focus,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus {
+    @apply outline-none ring-0;
+  }
+  button:focus-visible {
+    @apply outline-none ring-1 ring-accent-500/40;
+  }
+}
+
+@layer components {
+  /* ---- Surfaces ---------------------------------------------------------- */
+  .card {
+    @apply rounded-xl border border-base-700 bg-base-850;
+  }
+  .card-head {
+    @apply flex items-center justify-between gap-4 px-5 py-4;
+  }
+  .card-row {
+    @apply flex items-center justify-between gap-4 border-t border-base-700 px-5 py-3.5;
+  }
+  .popover {
+    @apply rounded-xl border border-base-700 bg-base-850 shadow-pop;
+  }
+
+  /* ---- Buttons ----------------------------------------------------------- */
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors duration-100 disabled:pointer-events-none disabled:opacity-40;
+  }
+  .btn-primary {
+    @apply btn bg-accent-600 text-white hover:bg-accent-500;
+  }
+  .btn-ghost {
+    @apply btn border border-base-600 bg-base-800 text-zinc-300 hover:border-base-500 hover:bg-base-700 hover:text-white;
+  }
+  .btn-quiet {
+    @apply btn text-zinc-500 hover:bg-base-800 hover:text-white;
+  }
+  .btn-danger {
+    @apply btn border border-danger-500/30 bg-danger-500/10 text-danger-500 hover:bg-danger-500/20;
+  }
+  .btn-icon {
+    @apply inline-flex h-7 w-7 select-none items-center justify-center rounded-md text-zinc-500 transition-colors duration-100 hover:bg-base-700 hover:text-white disabled:pointer-events-none disabled:opacity-40;
+  }
+
+  /* ---- Form controls ----------------------------------------------------- */
+  .input {
+    @apply w-full rounded-lg border border-base-700 bg-base-900 px-3 py-2 text-[13px] text-zinc-100 transition-colors placeholder:text-zinc-600 hover:border-base-600 focus:border-base-500 focus:outline-none;
+  }
+  .field-label {
+    @apply text-[11px] font-medium text-zinc-500;
+  }
+
+  /* Segmented control — Compact | Default | Comfortable */
+  .seg {
+    @apply inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-base-700 bg-base-900 p-0.5;
+  }
+  .seg-item {
+    @apply rounded-[6px] px-2.5 py-1 text-[12px] font-medium text-zinc-500 transition-colors hover:text-zinc-300;
+  }
+  .seg-item-active {
+    @apply bg-base-700 text-white hover:text-white;
+  }
+
+  /* ---- Bits -------------------------------------------------------------- */
+  .kbd {
+    @apply inline-flex h-[19px] min-w-[19px] items-center justify-center rounded-[5px] border border-base-600 bg-base-800 px-1.5 font-sans text-[11px] font-medium leading-none text-zinc-400;
+  }
+  .chip {
+    @apply inline-flex items-center rounded-md bg-base-800 px-1.5 py-0.5 text-[10.5px] font-medium text-zinc-500;
+  }
+  .hint {
+    @apply flex items-center gap-1.5 text-[11.5px] text-zinc-600;
+  }
+  .section-head {
+    @apply flex items-center gap-3 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-zinc-600;
+  }
+  .section-rule {
+    @apply h-px flex-1 bg-base-700;
+  }
+  .statusbar {
+    @apply flex items-center gap-4 border-t border-base-700 bg-base-900 px-4 py-2 text-[11.5px] text-zinc-600;
+  }
+}

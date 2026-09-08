@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default permissions for all Hush windows",
+  "windows": ["dashboard", "quick-access", "quick-save"],
+  "permissions": ["core:default"]
+}

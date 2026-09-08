@@ -1,0 +1,10 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+*.log
+.DS_Store
+
+# Vault data is stored per-user under %APPDATA%, never inside the repo,
+# but keep this here in case a local export is dropped into the project.
+*.hush-backup.json
