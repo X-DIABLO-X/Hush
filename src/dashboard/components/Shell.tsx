@@ -7,10 +7,15 @@ import { Sidebar, type FilterState } from "./Sidebar";
 import { KeyList } from "./KeyList";
 import { DetailPanel } from "./DetailPanel";
 import { SettingsPage } from "./SettingsPage";
+import { AgentsPage } from "./AgentsPage";
 import { AddKeyModal } from "./AddKeyModal";
 
+/** How often the sidebar badge re-checks for agents waiting on approval. */
+const AGENT_POLL_MS = 3000;
+
 export function Shell({ onLocked }: { onLocked: () => void }) {
-  const [view, setView] = useState<"vault" | "settings">("vault");
+  const [view, setView] = useState<"vault" | "settings" | "agents">("vault");
+  const [pendingAgents, setPendingAgents] = useState(0);
   const [filter, setFilter] = useState<FilterState>({ kind: "all" });
   const [secrets, setSecrets] = useState<SecretSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -29,6 +34,18 @@ export function Shell({ onLocked }: { onLocked: () => void }) {
   useEffect(() => {
     if (selectedId && !secrets.some((s) => s.id === selectedId)) setSelectedId(null);
   }, [secrets, selectedId]);
+
+  // Kept at Shell level so the "Agents" badge is live from any view, not just that page.
+  useEffect(() => {
+    const check = () =>
+      api
+        .listPendingConnections()
+        .then((rows) => setPendingAgents(rows.length))
+        .catch(() => setPendingAgents(0));
+    check();
+    const timer = setInterval(check, AGENT_POLL_MS);
+    return () => clearInterval(timer);
+  }, []);
 
   const categories = useMemo(() => {
     const counts = new Map<string, number>();
@@ -84,11 +101,15 @@ export function Shell({ onLocked }: { onLocked: () => void }) {
         favoriteCount={secrets.filter((s) => s.favorite).length}
         activeView={view}
         onOpenSettings={() => setView("settings")}
+        onOpenAgents={() => setView("agents")}
+        pendingAgentCount={pendingAgents}
         onLock={handleLock}
       />
 
       {view === "settings" ? (
         <SettingsPage onClose={() => setView("vault")} />
+      ) : view === "agents" ? (
+        <AgentsPage onClose={() => setView("vault")} />
       ) : (
         <>
           <KeyList

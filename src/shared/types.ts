@@ -58,6 +58,24 @@ export interface UnlockResult {
   lockedForSeconds: number | null;
 }
 
+export type McpConnectionStatus = "pending" | "approved" | "denied";
+
+/** One AI-agent pairing: an MCP client that asked for access to a single project. */
+export interface ConnectionInfo {
+  id: string;
+  projectId: string;
+  projectName: string;
+  clientName: string | null;
+  status: McpConnectionStatus;
+  createdAt: string;
+  approvedAt: string | null;
+}
+
+export interface McpServerInfo {
+  url: string;
+  running: boolean;
+}
+
 export const LOCK_MODE_LABEL: Record<LockMode, string> = {
   always: "Ask every time",
   delay: "Ask after a delay of inactivity",
