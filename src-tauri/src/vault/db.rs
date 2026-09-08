@@ -17,6 +17,7 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
         );",
     )?;
     super::projects::migrate(&conn)?;
+    crate::mcp::store::migrate(&conn)?;
     Ok(conn)
 }
 

@@ -18,8 +18,11 @@ interface SidebarProps {
   currentProjectId: string;
   onSelectProject: (id: string) => void;
   onProjectsChanged: () => void;
-  activeView: "vault" | "settings";
+  activeView: "vault" | "settings" | "agents";
   onOpenSettings: () => void;
+  onOpenAgents: () => void;
+  /** Agents waiting for a human decision — badged so it's visible from any view. */
+  pendingAgentCount: number;
   onLock: () => void;
 }
 
@@ -41,6 +44,8 @@ export function Sidebar({
   onProjectsChanged,
   activeView,
   onOpenSettings,
+  onOpenAgents,
+  pendingAgentCount,
   onLock,
 }: SidebarProps) {
   const inVault = activeView === "vault";
@@ -100,6 +105,13 @@ export function Sidebar({
           active={activeView === "settings"}
           onClick={onOpenSettings}
         />
+        <NavItem
+          label="Agents"
+          icon="plug"
+          badge={pendingAgentCount}
+          active={activeView === "agents"}
+          onClick={onOpenAgents}
+        />
         <button
           onClick={onLock}
           className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-zinc-400 transition-colors hover:bg-base-800 hover:text-danger-500"
@@ -116,12 +128,15 @@ function NavItem({
   label,
   icon,
   count,
+  badge,
   active,
   onClick,
 }: {
   label: string;
   icon: IconName;
   count?: number;
+  /** Like `count`, but for things that want attention — dot included. */
+  badge?: number;
   active: boolean;
   onClick: () => void;
 }) {
@@ -136,6 +151,12 @@ function NavItem({
     >
       <Icon name={icon} className="h-4 w-4 shrink-0" />
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {badge !== undefined && badge > 0 && (
+        <span className="flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-warn-500">
+          <span className="h-1.5 w-1.5 rounded-full bg-warn-500" />
+          {badge}
+        </span>
+      )}
       {count !== undefined && count > 0 && (
         <span
           className={`text-[11px] tabular-nums ${

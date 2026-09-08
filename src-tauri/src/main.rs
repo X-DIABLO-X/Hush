@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod mcp;
 mod settings;
 mod shortcuts;
 mod tray;
@@ -50,6 +51,9 @@ fn main() {
 
             vault::try_restore_cached_unlock(&state_ref);
 
+            // Local-only MCP endpoint so AI agents can ask for scoped vault access.
+            mcp::server::spawn(app.handle().clone());
+
             if first_run {
                 windows::show_dashboard(&handle);
             }
@@ -96,6 +100,12 @@ fn main() {
             commands::settings_commands::hide_window,
             commands::settings_commands::set_window_height,
             commands::settings_commands::show_dashboard,
+            commands::mcp_commands::list_pending_connections,
+            commands::mcp_commands::list_approved_connections,
+            commands::mcp_commands::approve_connection,
+            commands::mcp_commands::deny_connection,
+            commands::mcp_commands::revoke_connection,
+            commands::mcp_commands::get_mcp_server_info,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

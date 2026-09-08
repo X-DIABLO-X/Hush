@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  ConnectionInfo,
   FlatValueRow,
+  McpServerInfo,
   ProjectSummary,
   SecretDetail,
   SecretSummary,
@@ -83,6 +85,15 @@ export const api = {
     invoke<void>("export_vault", { path, pin }),
   importVault: (path: string, pin: string) =>
     invoke<number>("import_vault", { path, pin }),
+
+  getMcpServerInfo: () => invoke<McpServerInfo>("get_mcp_server_info"),
+  listPendingConnections: () =>
+    invoke<ConnectionInfo[]>("list_pending_connections"),
+  listApprovedConnections: () =>
+    invoke<ConnectionInfo[]>("list_approved_connections"),
+  approveConnection: (id: string) => invoke<void>("approve_connection", { id }),
+  denyConnection: (id: string) => invoke<void>("deny_connection", { id }),
+  revokeConnection: (id: string) => invoke<void>("revoke_connection", { id }),
 
   hideWindow: (label: string) => invoke<void>("hide_window", { label }),
   setWindowHeight: (label: string, height: number) =>

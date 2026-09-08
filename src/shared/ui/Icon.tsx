@@ -17,6 +17,7 @@ export type IconName =
   | "tag"
   | "key"
   | "layers"
+  | "plug"
   | "chevronRight"
   | "chevronDown"
   | "cornerDownLeft"
@@ -112,6 +113,13 @@ const paths: Record<IconName, JSX.Element> = {
     <>
       <path d="m12 3 8.5 4.5L12 12 3.5 7.5 12 3Z" />
       <path d="m4 12 8 4.3 8-4.3M4 16.3l8 4.2 8-4.2" />
+    </>
+  ),
+  plug: (
+    <>
+      <path d="M9 3v5.5M15 3v5.5" />
+      <path d="M6 8.5h12v2.8a6 6 0 0 1-6 6 6 6 0 0 1-6-6V8.5Z" />
+      <path d="M12 17.3V21" />
     </>
   ),
   chevronRight: <path d="m9.5 5.5 6.5 6.5-6.5 6.5" />,
