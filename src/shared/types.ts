@@ -14,10 +14,23 @@ export interface Settings {
   autostart: boolean;
   clipboardAutoClear: boolean;
   clipboardClearSeconds: number;
+  currentProjectId: string;
+}
+
+/** The built-in project every vault starts with; it can be renamed but never deleted. */
+export const DEFAULT_PROJECT_ID = "default";
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  keyCount: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface SecretSummary {
   id: string;
+  projectId: string;
   name: string;
   category: string | null;
   favorite: boolean;
@@ -35,6 +48,7 @@ export interface SecretValueDto {
 
 export interface SecretDetail {
   id: string;
+  projectId: string;
   name: string;
   category: string | null;
   favorite: boolean;

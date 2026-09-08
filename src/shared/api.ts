@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
   FlatValueRow,
+  ProjectSummary,
   SecretDetail,
   SecretSummary,
   Settings,
@@ -17,17 +18,32 @@ export const api = {
   changePin: (oldPin: string, newPin: string) =>
     invoke<void>("change_pin", { oldPin, newPin }),
 
-  listSecrets: (category?: string | null, favoritesOnly?: boolean) =>
+  listProjects: () => invoke<ProjectSummary[]>("list_projects"),
+  createProject: (name: string) => invoke<string>("create_project", { name }),
+  renameProject: (id: string, name: string) =>
+    invoke<void>("rename_project", { id, name }),
+  deleteProject: (id: string) => invoke<void>("delete_project", { id }),
+
+  listSecrets: (
+    projectId: string,
+    category?: string | null,
+    favoritesOnly?: boolean
+  ) =>
     invoke<SecretSummary[]>("list_secrets", {
+      projectId,
       category: category ?? null,
       favoritesOnly: favoritesOnly ?? false,
     }),
   getSecret: (id: string) => invoke<SecretDetail>("get_secret", { id }),
-  searchFlat: (query: string) =>
-    invoke<FlatValueRow[]>("search_flat", { query }),
+  searchFlat: (projectId: string, query: string) =>
+    invoke<FlatValueRow[]>("search_flat", { projectId, query }),
 
-  createKey: (name: string, category?: string | null) =>
-    invoke<string>("create_key", { name, category: category ?? null }),
+  createKey: (projectId: string, name: string, category?: string | null) =>
+    invoke<string>("create_key", {
+      projectId,
+      name,
+      category: category ?? null,
+    }),
   renameKey: (id: string, name: string) =>
     invoke<void>("rename_key", { id, name }),
   setFavorite: (id: string, favorite: boolean) =>
@@ -39,12 +55,14 @@ export const api = {
   addValue: (keyId: string, value: string, label?: string | null) =>
     invoke<string>("add_value", { keyId, value, label: label ?? null }),
   addValueByName: (
+    projectId: string,
     keyName: string,
     value: string,
     label?: string | null,
     category?: string | null
   ) =>
     invoke<string>("add_value_by_name", {
+      projectId,
       keyName,
       value,
       label: label ?? null,

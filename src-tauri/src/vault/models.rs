@@ -20,6 +20,7 @@ pub struct ValuePayload {
 #[derive(Debug, Clone)]
 pub struct KeyRow {
     pub id: String,
+    pub project_id: String,
     pub category: Option<String>,
     pub favorite: bool,
     pub created_at: String,
@@ -32,6 +33,7 @@ pub struct KeyRow {
 #[derive(Debug, Clone)]
 pub struct DecryptedKey {
     pub id: String,
+    pub project_id: String,
     pub category: Option<String>,
     pub favorite: bool,
     pub created_at: String,
@@ -41,10 +43,22 @@ pub struct DecryptedKey {
 
 // ---- DTOs sent to the frontend ----
 
+/// A project as listed in the sidebar / popup switchers.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSummary {
+    pub id: String,
+    pub name: String,
+    pub key_count: usize,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SecretSummary {
     pub id: String,
+    pub project_id: String,
     pub name: String,
     pub category: Option<String>,
     pub favorite: bool,
@@ -68,6 +82,7 @@ pub struct SecretValueDto {
 #[serde(rename_all = "camelCase")]
 pub struct SecretDetail {
     pub id: String,
+    pub project_id: String,
     pub name: String,
     pub category: Option<String>,
     pub favorite: bool,

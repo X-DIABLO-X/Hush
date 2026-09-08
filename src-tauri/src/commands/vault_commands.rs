@@ -1,7 +1,7 @@
 use tauri::State;
 
 use crate::vault::models::{
-    FlatValueRow, SecretDetail, SecretSummary, UnlockResult, VaultStatus,
+    FlatValueRow, ProjectSummary, SecretDetail, SecretSummary, UnlockResult, VaultStatus,
 };
 use crate::vault::state::AppState;
 use crate::vault::{self};
@@ -32,13 +32,38 @@ pub fn change_pin(state: State<AppState>, old_pin: String, new_pin: String) -> R
 }
 
 #[tauri::command]
+pub fn list_projects(state: State<AppState>) -> Result<Vec<ProjectSummary>, String> {
+    state.touch_activity();
+    vault::list_projects(&state)
+}
+
+#[tauri::command]
+pub fn create_project(state: State<AppState>, name: String) -> Result<String, String> {
+    state.touch_activity();
+    vault::create_project(&state, &name)
+}
+
+#[tauri::command]
+pub fn rename_project(state: State<AppState>, id: String, name: String) -> Result<(), String> {
+    state.touch_activity();
+    vault::rename_project(&state, &id, &name)
+}
+
+#[tauri::command]
+pub fn delete_project(state: State<AppState>, id: String) -> Result<(), String> {
+    state.touch_activity();
+    vault::delete_project(&state, &id)
+}
+
+#[tauri::command]
 pub fn list_secrets(
     state: State<AppState>,
+    project_id: String,
     category: Option<String>,
     favorites_only: bool,
 ) -> Result<Vec<SecretSummary>, String> {
     state.touch_activity();
-    vault::list_secrets(&state, category, favorites_only)
+    vault::list_secrets(&state, &project_id, category, favorites_only)
 }
 
 #[tauri::command]
@@ -53,19 +78,24 @@ pub fn get_secret(state: State<AppState>, id: String) -> Result<SecretDetail, St
 }
 
 #[tauri::command]
-pub fn search_flat(state: State<AppState>, query: String) -> Result<Vec<FlatValueRow>, String> {
+pub fn search_flat(
+    state: State<AppState>,
+    project_id: String,
+    query: String,
+) -> Result<Vec<FlatValueRow>, String> {
     state.touch_activity();
-    vault::search_flat(&state, &query)
+    vault::search_flat(&state, &project_id, &query)
 }
 
 #[tauri::command]
 pub fn create_key(
     state: State<AppState>,
+    project_id: String,
     name: String,
     category: Option<String>,
 ) -> Result<String, String> {
     state.touch_activity();
-    vault::create_key(&state, &name, category)
+    vault::create_key(&state, &project_id, &name, category)
 }
 
 #[tauri::command]
@@ -110,13 +140,14 @@ pub fn add_value(
 #[tauri::command]
 pub fn add_value_by_name(
     state: State<AppState>,
+    project_id: String,
     key_name: String,
     value: String,
     label: Option<String>,
     category: Option<String>,
 ) -> Result<String, String> {
     state.touch_activity();
-    vault::add_value_by_name(&state, &key_name, &value, label, category)
+    vault::add_value_by_name(&state, &project_id, &key_name, &value, label, category)
 }
 
 #[tauri::command]

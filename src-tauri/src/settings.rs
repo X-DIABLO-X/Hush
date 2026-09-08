@@ -35,6 +35,14 @@ pub struct Settings {
     pub autostart: bool,
     pub clipboard_auto_clear: bool,
     pub clipboard_clear_seconds: u32,
+    /// The project the dashboard and both popups are currently scoped to.
+    /// Defaulted on read so settings files written before projects existed still load.
+    #[serde(default = "default_project_id")]
+    pub current_project_id: String,
+}
+
+fn default_project_id() -> String {
+    crate::vault::projects::DEFAULT_PROJECT_ID.to_string()
 }
 
 impl Default for Settings {
@@ -46,6 +54,7 @@ impl Default for Settings {
             autostart: true,
             clipboard_auto_clear: true,
             clipboard_clear_seconds: 30,
+            current_project_id: default_project_id(),
         }
     }
 }

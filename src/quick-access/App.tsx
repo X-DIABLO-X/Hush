@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "@shared/api";
-import type { FlatValueRow, VaultStatus } from "@shared/types";
+import {
+  DEFAULT_PROJECT_ID,
+  type FlatValueRow,
+  type ProjectSummary,
+  type VaultStatus,
+} from "@shared/types";
 import { Icon } from "@shared/ui/Icon";
 import { PinPad } from "@shared/ui/PinPad";
+import { ProjectPill } from "@shared/ui/ProjectPill";
 import { useAutoHeight } from "@shared/useAutoHeight";
 
 type Mode = "loading" | VaultStatus | "ready";
@@ -20,6 +26,8 @@ export default function App() {
   const [flash, setFlash] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinLength, setPinLength] = useState<number | null>(null);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [projectId, setProjectId] = useState(DEFAULT_PROJECT_ID);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const rootRef = useAutoHeight("quick-access");
@@ -29,9 +37,13 @@ export default function App() {
     setFlash(false);
     setPinError(null);
     if (status === "unlocked") {
+      const settings = await api.getSettings();
+      const pid = settings.currentProjectId || DEFAULT_PROJECT_ID;
+      setProjectId(pid);
+      api.listProjects().then(setProjects);
       setMode("ready");
       setQuery("");
-      setRows(await api.searchFlat(""));
+      setRows(await api.searchFlat(pid, ""));
       setSelected(0);
       setTimeout(() => inputRef.current?.focus(), 20);
     } else {
@@ -56,10 +68,11 @@ export default function App() {
     };
   }, [refresh]);
 
+  // Also re-runs on a project switch, so the visible results follow the new scope.
   useEffect(() => {
     if (mode !== "ready") return;
     let cancelled = false;
-    api.searchFlat(query).then((r) => {
+    api.searchFlat(projectId, query).then((r) => {
       if (!cancelled) {
         setRows(r);
         setSelected(0);
@@ -68,7 +81,18 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [query, mode]);
+  }, [query, mode, projectId]);
+
+  async function selectProject(id: string) {
+    setProjectId(id);
+    inputRef.current?.focus();
+    try {
+      const settings = await api.getSettings();
+      await api.updateSettings({ ...settings, currentProjectId: id });
+    } catch {
+      // A failed persist only costs the remembered choice; the switch itself still applies.
+    }
+  }
 
   useEffect(() => {
     listRef.current
@@ -146,7 +170,11 @@ export default function App() {
                 Copied
               </span>
             ) : (
-              <span className="kbd">esc</span>
+              <ProjectPill
+                projects={projects}
+                currentId={projectId}
+                onSelect={selectProject}
+              />
             )}
           </div>
 

@@ -1,5 +1,7 @@
+import type { ProjectSummary } from "@shared/types";
 import { Icon, type IconName } from "@shared/ui/Icon";
 import { Brand } from "./Brand";
+import { ProjectSwitcher } from "./ProjectSwitcher";
 
 export type FilterState =
   | { kind: "all" }
@@ -12,6 +14,10 @@ interface SidebarProps {
   categories: { name: string; count: number }[];
   totalCount: number;
   favoriteCount: number;
+  projects: ProjectSummary[];
+  currentProjectId: string;
+  onSelectProject: (id: string) => void;
+  onProjectsChanged: () => void;
   activeView: "vault" | "settings";
   onOpenSettings: () => void;
   onLock: () => void;
@@ -29,6 +35,10 @@ export function Sidebar({
   categories,
   totalCount,
   favoriteCount,
+  projects,
+  currentProjectId,
+  onSelectProject,
+  onProjectsChanged,
   activeView,
   onOpenSettings,
   onLock,
@@ -37,9 +47,16 @@ export function Sidebar({
 
   return (
     <aside className="flex w-56 shrink-0 flex-col border-r border-base-700 bg-base-900">
-      <div className="px-4 py-4">
+      <div className="px-4 pb-3 pt-4">
         <Brand small />
       </div>
+
+      <ProjectSwitcher
+        projects={projects}
+        currentId={currentProjectId}
+        onSelect={onSelectProject}
+        onChanged={onProjectsChanged}
+      />
 
       <nav className="flex flex-col gap-0.5 px-2">
         <NavItem

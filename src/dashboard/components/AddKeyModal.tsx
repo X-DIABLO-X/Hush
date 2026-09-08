@@ -3,12 +3,18 @@ import { api } from "@shared/api";
 import { Modal } from "@shared/ui/Modal";
 
 interface AddKeyModalProps {
+  projectId: string;
   categories: string[];
   onClose: () => void;
   onCreated: (id: string) => void;
 }
 
-export function AddKeyModal({ categories, onClose, onCreated }: AddKeyModalProps) {
+export function AddKeyModal({
+  projectId,
+  categories,
+  onClose,
+  onCreated,
+}: AddKeyModalProps) {
   const [name, setName] = useState("");
   const [category, setCategory] = useState("");
   const [busy, setBusy] = useState(false);
@@ -19,7 +25,7 @@ export function AddKeyModal({ categories, onClose, onCreated }: AddKeyModalProps
     setBusy(true);
     setError(null);
     try {
-      const id = await api.createKey(name.trim(), category.trim() || null);
+      const id = await api.createKey(projectId, name.trim(), category.trim() || null);
       onCreated(id);
     } catch (e) {
       setError(String(e));

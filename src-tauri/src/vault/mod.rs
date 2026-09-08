@@ -3,6 +3,7 @@ pub mod db;
 pub mod dpapi;
 pub mod kdf;
 pub mod models;
+pub mod projects;
 pub mod state;
 
 use std::collections::HashMap;
@@ -14,9 +15,10 @@ use uuid::Uuid;
 
 use crate::settings::LockMode;
 use models::{
-    DecryptedKey, FlatValueRow, KeyPayload, KeyRow, SecretDetail, SecretSummary, SecretValueDto,
-    UnlockResult, ValuePayload, VaultStatus,
+    DecryptedKey, FlatValueRow, KeyPayload, KeyRow, ProjectSummary, SecretDetail, SecretSummary,
+    SecretValueDto, UnlockResult, ValuePayload, VaultStatus,
 };
+use projects::{ProjectRow, DEFAULT_PROJECT_ID};
 use state::{AppState, VaultRuntime};
 
 fn now() -> String {
@@ -59,6 +61,7 @@ fn load_cache(conn: &rusqlite::Connection, key: &crypto::Key) -> Result<HashMap<
             row.id.clone(),
             DecryptedKey {
                 id: row.id,
+                project_id: row.project_id,
                 category: row.category,
                 favorite: row.favorite,
                 created_at: row.created_at,
@@ -251,6 +254,7 @@ fn persist(
 fn to_summary(k: &DecryptedKey) -> SecretSummary {
     SecretSummary {
         id: k.id.clone(),
+        project_id: k.project_id.clone(),
         name: k.payload.name.clone(),
         category: k.category.clone(),
         favorite: k.favorite,
@@ -261,12 +265,14 @@ fn to_summary(k: &DecryptedKey) -> SecretSummary {
 
 pub fn list_secrets(
     state: &AppState,
+    project_id: &str,
     category: Option<String>,
     favorites_only: bool,
 ) -> Result<Vec<SecretSummary>, String> {
     with_unlocked(state, |_key, cache| {
         let mut items: Vec<SecretSummary> = cache
             .values()
+            .filter(|k| k.project_id == project_id)
             .filter(|k| category.as_deref().map_or(true, |c| k.category.as_deref() == Some(c)))
             .filter(|k| !favorites_only || k.favorite)
             .map(to_summary)
@@ -274,6 +280,119 @@ pub fn list_secrets(
         items.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
         Ok(items)
     })
+}
+
+// ---- Projects ----
+
+/// Number of keys currently held by each project, taken from the unlocked cache.
+fn key_counts_by_project(state: &AppState) -> Result<HashMap<String, usize>, String> {
+    with_unlocked(state, |_key, cache| {
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for k in cache.values() {
+            *counts.entry(k.project_id.clone()).or_insert(0) += 1;
+        }
+        Ok(counts)
+    })
+}
+
+pub fn list_projects(state: &AppState) -> Result<Vec<ProjectSummary>, String> {
+    let conn = db::open(&state.paths.db_path).map_err(|e| e.to_string())?;
+    let rows = projects::load_all(&conn).map_err(|e| e.to_string())?;
+    let counts = key_counts_by_project(state)?;
+
+    let mut items: Vec<ProjectSummary> = rows
+        .into_iter()
+        .map(|r| ProjectSummary {
+            key_count: counts.get(&r.id).copied().unwrap_or(0),
+            id: r.id,
+            name: r.name,
+            created_at: r.created_at,
+            updated_at: r.updated_at,
+        })
+        .collect();
+
+    // The built-in project always leads; everything else is alphabetical.
+    items.sort_by(|a, b| {
+        (a.id != DEFAULT_PROJECT_ID)
+            .cmp(&(b.id != DEFAULT_PROJECT_ID))
+            .then(a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    Ok(items)
+}
+
+pub fn create_project(state: &AppState, name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Project name can't be empty".into());
+    }
+    let conn = db::open(&state.paths.db_path).map_err(|e| e.to_string())?;
+    let existing = projects::load_all(&conn).map_err(|e| e.to_string())?;
+    if existing.iter().any(|p| p.name.eq_ignore_ascii_case(name)) {
+        return Err(format!("A project named \"{name}\" already exists"));
+    }
+
+    let id = Uuid::new_v4().to_string();
+    let ts = now();
+    projects::insert(
+        &conn,
+        &ProjectRow {
+            id: id.clone(),
+            name: name.to_string(),
+            created_at: ts.clone(),
+            updated_at: ts,
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(id)
+}
+
+pub fn rename_project(state: &AppState, id: &str, name: &str) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Project name can't be empty".into());
+    }
+    let conn = db::open(&state.paths.db_path).map_err(|e| e.to_string())?;
+    let existing = projects::load_all(&conn).map_err(|e| e.to_string())?;
+    if !existing.iter().any(|p| p.id == id) {
+        return Err("Project not found".into());
+    }
+    if existing
+        .iter()
+        .any(|p| p.id != id && p.name.eq_ignore_ascii_case(name))
+    {
+        return Err(format!("A project named \"{name}\" already exists"));
+    }
+    projects::update_name(&conn, id, name, &now()).map_err(|e| e.to_string())
+}
+
+pub fn delete_project(state: &AppState, id: &str) -> Result<(), String> {
+    if id == DEFAULT_PROJECT_ID {
+        return Err("The Default project can't be deleted".into());
+    }
+    let count = key_counts_by_project(state)?.get(id).copied().unwrap_or(0);
+    if count > 0 {
+        return Err(format!(
+            "Project has {count} key(s) — move or delete them first"
+        ));
+    }
+    let conn = db::open(&state.paths.db_path).map_err(|e| e.to_string())?;
+    projects::delete(&conn, id).map_err(|e| e.to_string())
+}
+
+/// Resolves a project *name* to an id, creating the project when it's new. Used by import,
+/// where the backup carries names rather than ids that would be meaningless in this vault.
+fn project_id_for_name(state: &AppState, name: &str) -> Result<String, String> {
+    let name = name.trim();
+    if name.is_empty() || name.eq_ignore_ascii_case(projects::DEFAULT_PROJECT_NAME) {
+        return Ok(DEFAULT_PROJECT_ID.to_string());
+    }
+    let conn = db::open(&state.paths.db_path).map_err(|e| e.to_string())?;
+    let existing = projects::load_all(&conn).map_err(|e| e.to_string())?;
+    if let Some(p) = existing.iter().find(|p| p.name.eq_ignore_ascii_case(name)) {
+        return Ok(p.id.clone());
+    }
+    drop(conn);
+    create_project(state, name)
 }
 
 /// Digit count of the configured PIN (0 when unknown / not yet initialized), so the lock
@@ -289,6 +408,7 @@ pub fn get_secret(state: &AppState, id: &str) -> Result<SecretDetail, String> {
         let k = cache.get(id).ok_or("not found")?;
         Ok(SecretDetail {
             id: k.id.clone(),
+            project_id: k.project_id.clone(),
             name: k.payload.name.clone(),
             category: k.category.clone(),
             favorite: k.favorite,
@@ -308,11 +428,15 @@ pub fn get_secret(state: &AppState, id: &str) -> Result<SecretDetail, String> {
     })
 }
 
-pub fn search_flat(state: &AppState, query: &str) -> Result<Vec<FlatValueRow>, String> {
+pub fn search_flat(
+    state: &AppState,
+    project_id: &str,
+    query: &str,
+) -> Result<Vec<FlatValueRow>, String> {
     with_unlocked(state, |_key, cache| {
         let q = query.to_lowercase();
         let mut rows = Vec::new();
-        for k in cache.values() {
+        for k in cache.values().filter(|k| k.project_id == project_id) {
             for v in &k.payload.values {
                 let hay = format!(
                     "{} {}",
@@ -342,7 +466,12 @@ pub fn search_flat(state: &AppState, query: &str) -> Result<Vec<FlatValueRow>, S
     })
 }
 
-pub fn create_key(state: &AppState, name: &str, category: Option<String>) -> Result<String, String> {
+pub fn create_key(
+    state: &AppState,
+    project_id: &str,
+    name: &str,
+    category: Option<String>,
+) -> Result<String, String> {
     let id = Uuid::new_v4().to_string();
     let ts = now();
     let payload = KeyPayload {
@@ -352,6 +481,7 @@ pub fn create_key(state: &AppState, name: &str, category: Option<String>) -> Res
     with_unlocked(state, |key, cache| {
         let entry = DecryptedKey {
             id: id.clone(),
+            project_id: project_id.to_string(),
             category: category.clone(),
             favorite: false,
             created_at: ts.clone(),
@@ -365,6 +495,7 @@ pub fn create_key(state: &AppState, name: &str, category: Option<String>) -> Res
             &conn,
             &KeyRow {
                 id: entry.id.clone(),
+                project_id: entry.project_id.clone(),
                 category: entry.category.clone(),
                 favorite: false,
                 created_at: entry.created_at.clone(),
@@ -380,11 +511,15 @@ pub fn create_key(state: &AppState, name: &str, category: Option<String>) -> Res
     Ok(id)
 }
 
-pub fn find_key_id_by_name(state: &AppState, name: &str) -> Result<Option<String>, String> {
+pub fn find_key_id_by_name(
+    state: &AppState,
+    project_id: &str,
+    name: &str,
+) -> Result<Option<String>, String> {
     with_unlocked(state, |_key, cache| {
         Ok(cache
             .values()
-            .find(|k| k.payload.name.eq_ignore_ascii_case(name))
+            .find(|k| k.project_id == project_id && k.payload.name.eq_ignore_ascii_case(name))
             .map(|k| k.id.clone()))
     })
 }
@@ -455,14 +590,15 @@ pub fn add_value(
 /// Backs the Quick Save window's "type a key name, Tab to add a value" flow.
 pub fn add_value_by_name(
     state: &AppState,
+    project_id: &str,
     key_name: &str,
     value: &str,
     label: Option<String>,
     category: Option<String>,
 ) -> Result<String, String> {
-    let key_id = match find_key_id_by_name(state, key_name)? {
+    let key_id = match find_key_id_by_name(state, project_id, key_name)? {
         Some(id) => id,
-        None => create_key(state, key_name, category)?,
+        None => create_key(state, project_id, key_name, category)?,
     };
     add_value(state, &key_id, value, label)
 }
@@ -522,6 +658,10 @@ pub fn reveal_value(state: &AppState, value_id: &str) -> Result<String, String> 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct ExportEntry {
     name: String,
+    /// Project *name*, not id — ids are meaningless in whatever vault this backup lands in.
+    /// Absent in backups taken before projects existed, which import into "Default".
+    #[serde(default)]
+    project: Option<String>,
     category: Option<String>,
     favorite: bool,
     values: Vec<ValuePayload>,
@@ -535,11 +675,21 @@ struct ExportFile {
 }
 
 pub fn export_vault(state: &AppState, path: &std::path::Path, pin: &str) -> Result<(), String> {
+    let project_names: HashMap<String, String> = {
+        let conn = db::open(&state.paths.db_path).map_err(|e| e.to_string())?;
+        projects::load_all(&conn)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|p| (p.id, p.name))
+            .collect()
+    };
+
     let entries: Vec<ExportEntry> = with_unlocked(state, |_key, cache| {
         Ok(cache
             .values()
             .map(|k| ExportEntry {
                 name: k.payload.name.clone(),
+                project: project_names.get(&k.project_id).cloned(),
                 category: k.category.clone(),
                 favorite: k.favorite,
                 values: k.payload.values.clone(),
@@ -576,7 +726,11 @@ pub fn import_vault(state: &AppState, path: &std::path::Path, pin: &str) -> Resu
 
     let count = entries.len();
     for entry in entries {
-        let key_id = create_key(state, &entry.name, entry.category)?;
+        let project_id = match entry.project.as_deref() {
+            Some(name) => project_id_for_name(state, name)?,
+            None => DEFAULT_PROJECT_ID.to_string(),
+        };
+        let key_id = create_key(state, &project_id, &entry.name, entry.category)?;
         if entry.favorite {
             set_favorite(state, &key_id, true)?;
         }

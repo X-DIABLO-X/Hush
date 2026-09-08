@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "@shared/api";
-import type { SecretSummary, VaultStatus } from "@shared/types";
+import {
+  DEFAULT_PROJECT_ID,
+  type ProjectSummary,
+  type SecretSummary,
+  type VaultStatus,
+} from "@shared/types";
 import { Icon } from "@shared/ui/Icon";
 import { PinPad } from "@shared/ui/PinPad";
+import { ProjectPill } from "@shared/ui/ProjectPill";
 import { useAutoHeight } from "@shared/useAutoHeight";
 
 type Mode = "loading" | VaultStatus | "ready";
@@ -49,21 +55,27 @@ export default function App() {
   const [pinLength, setPinLength] = useState<number | null>(null);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [highlight, setHighlight] = useState(-1);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [projectId, setProjectId] = useState(DEFAULT_PROJECT_ID);
 
   const keyRef = useRef<HTMLInputElement>(null);
   const valueRef = useRef<HTMLInputElement>(null);
   const rootRef = useAutoHeight("quick-save");
 
-  const refreshSecrets = useCallback(async () => {
-    setSecrets(await api.listSecrets(null, false));
+  const refreshSecrets = useCallback(async (pid: string) => {
+    setSecrets(await api.listSecrets(pid, null, false));
   }, []);
 
   const refresh = useCallback(async () => {
     const status = await api.vaultStatus();
     setPinError(null);
     if (status === "unlocked") {
+      const settings = await api.getSettings();
+      const pid = settings.currentProjectId || DEFAULT_PROJECT_ID;
+      setProjectId(pid);
+      api.listProjects().then(setProjects);
       setMode("ready");
-      refreshSecrets();
+      refreshSecrets(pid);
       setTimeout(() => keyRef.current?.focus(), 20);
     } else {
       if (status === "locked") api.pinLength().then((n) => setPinLength(n > 0 ? n : null));
@@ -105,6 +117,20 @@ export default function App() {
   const suggestionsOpen =
     showSuggestions && suggestions.length > 0 && !(exactMatch && suggestions.length === 1);
 
+  // Suggestions are project-scoped, so switching re-reads the key list for the new scope.
+  async function selectProject(id: string) {
+    setProjectId(id);
+    setHighlight(-1);
+    refreshSecrets(id);
+    keyRef.current?.focus();
+    try {
+      const settings = await api.getSettings();
+      await api.updateSettings({ ...settings, currentProjectId: id });
+    } catch {
+      // A failed persist only costs the remembered choice; the switch itself still applies.
+    }
+  }
+
   function acceptSuggestion(name: string) {
     setKeyName(name);
     setShowSuggestions(false);
@@ -117,11 +143,11 @@ export default function App() {
     setBusy(true);
     setError(null);
     try {
-      await api.addValueByName(trimmedName, value, label.trim() || null, null);
+      await api.addValueByName(projectId, trimmedName, value, label.trim() || null, null);
       setAdded((a) => [...a, label.trim() || trimmedName]);
       setValue("");
       setLabel("");
-      refreshSecrets();
+      refreshSecrets(projectId);
       if (closeAfter) hide();
       else valueRef.current?.focus();
     } catch (e) {
@@ -208,6 +234,11 @@ export default function App() {
                 {added.length} saved
               </span>
             )}
+            <ProjectPill
+              projects={projects}
+              currentId={projectId}
+              onSelect={selectProject}
+            />
           </header>
 
           <div className="h-px bg-base-700" />

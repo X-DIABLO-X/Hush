@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@shared/api";
-import type { SecretSummary } from "@shared/types";
+import {
+  DEFAULT_PROJECT_ID,
+  type ProjectSummary,
+  type SecretSummary,
+} from "@shared/types";
 import { Icon } from "@shared/ui/Icon";
 import { useToast } from "@shared/ui/Toast";
 import { Sidebar, type FilterState } from "./Sidebar";
@@ -16,15 +20,52 @@ export function Shell({ onLocked }: { onLocked: () => void }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [showAddKey, setShowAddKey] = useState(false);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [projectId, setProjectId] = useState(DEFAULT_PROJECT_ID);
   const toast = useToast();
 
-  const refresh = useCallback(() => {
-    api.listSecrets(null, false).then(setSecrets);
+  const refreshProjects = useCallback(() => {
+    api.listProjects().then(setProjects);
   }, []);
+
+  // Key counts live on the project rows, so any change to the key list refreshes both.
+  const refresh = useCallback(() => {
+    api.listSecrets(projectId, null, false).then(setSecrets);
+    refreshProjects();
+  }, [projectId, refreshProjects]);
+
+  // The active project is remembered in Settings so the popups open on the same one.
+  useEffect(() => {
+    api.getSettings().then((s) => setProjectId(s.currentProjectId || DEFAULT_PROJECT_ID));
+    refreshProjects();
+  }, [refreshProjects]);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  const selectProject = useCallback(
+    async (id: string) => {
+      setProjectId(id);
+      setSelectedId(null);
+      setFilter({ kind: "all" });
+      setQuery("");
+      try {
+        const settings = await api.getSettings();
+        await api.updateSettings({ ...settings, currentProjectId: id });
+      } catch (e) {
+        toast.show(String(e), "error");
+      }
+    },
+    [toast]
+  );
+
+  // A deleted (or renamed-away) project must never leave the dashboard pointing at nothing.
+  useEffect(() => {
+    if (projects.length && !projects.some((p) => p.id === projectId)) {
+      selectProject(projects[0].id);
+    }
+  }, [projects, projectId, selectProject]);
 
   useEffect(() => {
     if (selectedId && !secrets.some((s) => s.id === selectedId)) setSelectedId(null);
@@ -82,6 +123,10 @@ export function Shell({ onLocked }: { onLocked: () => void }) {
         categories={categories}
         totalCount={secrets.length}
         favoriteCount={secrets.filter((s) => s.favorite).length}
+        projects={projects}
+        currentProjectId={projectId}
+        onSelectProject={selectProject}
+        onProjectsChanged={refreshProjects}
         activeView={view}
         onOpenSettings={() => setView("settings")}
         onLock={handleLock}
@@ -138,6 +183,7 @@ export function Shell({ onLocked }: { onLocked: () => void }) {
 
       {showAddKey && (
         <AddKeyModal
+          projectId={projectId}
           categories={categories.map((c) => c.name)}
           onClose={() => setShowAddKey(false)}
           onCreated={(id) => {

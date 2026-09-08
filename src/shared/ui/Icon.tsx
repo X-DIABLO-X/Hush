@@ -18,8 +18,11 @@ export type IconName =
   | "key"
   | "layers"
   | "chevronRight"
+  | "chevronDown"
   | "cornerDownLeft"
-  | "arrowUpDown";
+  | "arrowUpDown"
+  | "folder"
+  | "more";
 
 const paths: Record<IconName, JSX.Element> = {
   shield: (
@@ -112,8 +115,19 @@ const paths: Record<IconName, JSX.Element> = {
     </>
   ),
   chevronRight: <path d="m9.5 5.5 6.5 6.5-6.5 6.5" />,
+  chevronDown: <path d="m5.5 9.5 6.5 6.5 6.5-6.5" />,
   cornerDownLeft: <path d="M20 5v6.5a2 2 0 0 1-2 2H5m0 0 4.5-4.5M5 13.5 9.5 18" />,
   arrowUpDown: <path d="M8 5v14m0-14L5 8m3-3 3 3M16 19V5m0 14 3-3m-3 3-3-3" />,
+  folder: (
+    <path d="M3.5 7a2 2 0 0 1 2-2h3.3a2 2 0 0 1 1.5.7l1 1.3h7.2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7Z" />
+  ),
+  more: (
+    <>
+      <circle cx="5.5" cy="12" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
+      <circle cx="18.5" cy="12" r="1.1" fill="currentColor" stroke="none" />
+    </>
+  ),
 };
 
 interface IconProps {

@@ -21,10 +21,11 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
 
 pub fn insert_key(conn: &Connection, row: &KeyRow) -> rusqlite::Result<()> {
     conn.execute(
-        "INSERT INTO keys (id, category, favorite, created_at, updated_at, nonce, ciphertext)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        "INSERT INTO keys (id, project_id, category, favorite, created_at, updated_at, nonce, ciphertext)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
             row.id,
+            row.project_id,
             row.category,
             row.favorite as i64,
             row.created_at,
@@ -71,17 +72,18 @@ pub fn delete_key(conn: &Connection, id: &str) -> rusqlite::Result<()> {
 
 pub fn load_all(conn: &Connection) -> rusqlite::Result<Vec<KeyRow>> {
     let mut stmt = conn.prepare(
-        "SELECT id, category, favorite, created_at, updated_at, nonce, ciphertext FROM keys",
+        "SELECT id, project_id, category, favorite, created_at, updated_at, nonce, ciphertext FROM keys",
     )?;
     let rows = stmt.query_map([], |row| {
         Ok(KeyRow {
             id: row.get(0)?,
-            category: row.get(1)?,
-            favorite: row.get::<_, i64>(2)? != 0,
-            created_at: row.get(3)?,
-            updated_at: row.get(4)?,
-            nonce: row.get(5)?,
-            ciphertext: row.get(6)?,
+            project_id: row.get(1)?,
+            category: row.get(2)?,
+            favorite: row.get::<_, i64>(3)? != 0,
+            created_at: row.get(4)?,
+            updated_at: row.get(5)?,
+            nonce: row.get(6)?,
+            ciphertext: row.get(7)?,
         })
     })?;
     rows.collect()
