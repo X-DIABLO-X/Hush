@@ -16,6 +16,7 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
             ciphertext BLOB NOT NULL
         );",
     )?;
+    super::projects::migrate(&conn)?;
     Ok(conn)
 }
 
