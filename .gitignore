@@ -8,3 +8,4 @@ src-tauri/gen/
 # Vault data is stored per-user under %APPDATA%, never inside the repo,
 # but keep this here in case a local export is dropped into the project.
 *.hush-backup.json
+.claude/worktrees/
