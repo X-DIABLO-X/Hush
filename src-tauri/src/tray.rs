@@ -5,6 +5,11 @@ use tauri::{AppHandle, Manager};
 use crate::vault::state::AppState;
 use crate::{vault, windows};
 
+/// Builds the one and only tray icon.
+///
+/// Do NOT add an `app.trayIcon` block to tauri.conf.json: Tauri builds a tray icon of its own
+/// from that config during `Builder::build()`, which would sit alongside this one as a second,
+/// menu-less icon in the notification area.
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Dashboard", true, None::<&str>)?;
     let quick_access = MenuItem::with_id(app, "quick-access", "Quick Access", true, None::<&str>)?;

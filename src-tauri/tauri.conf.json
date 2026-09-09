@@ -14,10 +14,6 @@
     "security": {
       "csp": null,
       "capabilities": ["default"]
-    },
-    "trayIcon": {
-      "iconPath": "icons/tray.png",
-      "iconAsTemplate": false
     }
   },
   "bundle": {
