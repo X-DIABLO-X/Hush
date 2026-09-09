@@ -90,16 +90,22 @@ impl Paths {
     }
 }
 
+/// Broadcast to every window whenever the vault's contents or lock state change. Windows
+/// refetch on it, so a change made anywhere — an MCP agent, the Quick Save popup, the idle
+/// auto-lock — shows up everywhere without the user having to navigate away and back.
+pub const VAULT_CHANGED_EVENT: &str = "vault-changed";
+
 pub struct AppState {
     pub paths: Paths,
     pub vault: Mutex<VaultRuntime>,
     pub lockout: Mutex<Lockout>,
     pub settings: Mutex<Settings>,
     pub last_activity: Mutex<Instant>,
+    app: tauri::AppHandle,
 }
 
 impl AppState {
-    pub fn new(app_dir: PathBuf) -> Self {
+    pub fn new(app_dir: PathBuf, app: tauri::AppHandle) -> Self {
         std::fs::create_dir_all(&app_dir).ok();
         let paths = Paths::new(app_dir);
         let settings = crate::settings::load(&paths.settings_path);
@@ -114,10 +120,18 @@ impl AppState {
             lockout: Mutex::new(Lockout::default()),
             settings: Mutex::new(settings),
             last_activity: Mutex::new(Instant::now()),
+            app,
         }
     }
 
     pub fn touch_activity(&self) {
         *self.last_activity.lock().unwrap() = Instant::now();
+    }
+
+    /// Tell every open window the vault moved under it. Never call this while holding the
+    /// vault lock: a listener reacts by invoking commands that want that same lock.
+    pub fn notify_changed(&self) {
+        use tauri::Emitter;
+        let _ = self.app.emit(VAULT_CHANGED_EVENT, ());
     }
 }

@@ -20,6 +20,14 @@ export interface Settings {
 /** The built-in project every vault starts with; it can be renamed but never deleted. */
 export const DEFAULT_PROJECT_ID = "default";
 
+/**
+ * Broadcast by the backend whenever the vault's contents or lock state change, from any
+ * source — the dashboard, the popups, an MCP agent, or the idle auto-lock. Windows listen
+ * and refetch, so nothing goes stale until you navigate away and back.
+ * Must match `VAULT_CHANGED_EVENT` in src-tauri/src/vault/state.rs.
+ */
+export const VAULT_CHANGED_EVENT = "vault-changed";
+
 export interface ProjectSummary {
   id: string;
   name: string;

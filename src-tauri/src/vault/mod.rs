@@ -111,6 +111,7 @@ pub fn unlock(state: &AppState, pin: &str) -> Result<UnlockResult, String> {
     *state.vault.lock().unwrap() = VaultRuntime::Unlocked { key, cache };
     state.touch_activity();
     apply_cache_policy(state);
+    state.notify_changed();
 
     Ok(UnlockResult {
         ok: true,
@@ -183,6 +184,9 @@ pub fn try_restore_cached_unlock(state: &AppState) -> bool {
 pub fn lock(state: &AppState) {
     *state.vault.lock().unwrap() = VaultRuntime::Locked;
     let _ = std::fs::remove_file(&state.paths.dpapi_cache_path);
+    // Every open window must drop back to the lock screen straight away — otherwise an idle
+    // auto-lock leaves decrypted names sitting on a dashboard that only looks unlocked.
+    state.notify_changed();
 }
 
 /// Re-locks according to the idle-delay policy; call periodically from a background tick.
@@ -343,6 +347,7 @@ pub fn create_project(state: &AppState, name: &str) -> Result<String, String> {
         },
     )
     .map_err(|e| e.to_string())?;
+    state.notify_changed();
     Ok(id)
 }
 
@@ -362,7 +367,9 @@ pub fn rename_project(state: &AppState, id: &str, name: &str) -> Result<(), Stri
     {
         return Err(format!("A project named \"{name}\" already exists"));
     }
-    projects::update_name(&conn, id, name, &now()).map_err(|e| e.to_string())
+    projects::update_name(&conn, id, name, &now()).map_err(|e| e.to_string())?;
+    state.notify_changed();
+    Ok(())
 }
 
 pub fn delete_project(state: &AppState, id: &str) -> Result<(), String> {
@@ -376,7 +383,9 @@ pub fn delete_project(state: &AppState, id: &str) -> Result<(), String> {
         ));
     }
     let conn = db::open(&state.paths.db_path).map_err(|e| e.to_string())?;
-    projects::delete(&conn, id).map_err(|e| e.to_string())
+    projects::delete(&conn, id).map_err(|e| e.to_string())?;
+    state.notify_changed();
+    Ok(())
 }
 
 /// Resolves a project *name* to an id, creating the project when it's new. Used by import,
@@ -508,6 +517,7 @@ pub fn create_key(
         cache.insert(entry.id.clone(), entry);
         Ok(())
     })?;
+    state.notify_changed();
     Ok(id)
 }
 
@@ -530,7 +540,9 @@ pub fn rename_key(state: &AppState, id: &str, name: &str) -> Result<(), String> 
         entry.payload.name = name.to_string();
         entry.updated_at = now();
         persist(state, key, entry)
-    })
+    })?;
+    state.notify_changed();
+    Ok(())
 }
 
 pub fn set_favorite(state: &AppState, id: &str, favorite: bool) -> Result<(), String> {
@@ -541,7 +553,9 @@ pub fn set_favorite(state: &AppState, id: &str, favorite: bool) -> Result<(), St
         let conn = db::open(&state.paths.db_path).map_err(|e| e.to_string())?;
         db::update_meta(&conn, id, entry.category.as_deref(), favorite, &entry.updated_at)
             .map_err(|e| e.to_string())
-    })
+    })?;
+    state.notify_changed();
+    Ok(())
 }
 
 pub fn set_category(state: &AppState, id: &str, category: Option<String>) -> Result<(), String> {
@@ -552,7 +566,9 @@ pub fn set_category(state: &AppState, id: &str, category: Option<String>) -> Res
         let conn = db::open(&state.paths.db_path).map_err(|e| e.to_string())?;
         db::update_meta(&conn, id, category.as_deref(), entry.favorite, &entry.updated_at)
             .map_err(|e| e.to_string())
-    })
+    })?;
+    state.notify_changed();
+    Ok(())
 }
 
 pub fn delete_key(state: &AppState, id: &str) -> Result<(), String> {
@@ -560,7 +576,9 @@ pub fn delete_key(state: &AppState, id: &str) -> Result<(), String> {
         cache.remove(id);
         let conn = db::open(&state.paths.db_path).map_err(|e| e.to_string())?;
         db::delete_key(&conn, id).map_err(|e| e.to_string())
-    })
+    })?;
+    state.notify_changed();
+    Ok(())
 }
 
 pub fn add_value(
@@ -583,6 +601,7 @@ pub fn add_value(
         entry.updated_at = ts.clone();
         persist(state, key, entry)
     })?;
+    state.notify_changed();
     Ok(value_id)
 }
 
@@ -626,7 +645,9 @@ pub fn update_value(
         v.updated_at = ts.clone();
         entry.updated_at = ts.clone();
         persist(state, key, entry)
-    })
+    })?;
+    state.notify_changed();
+    Ok(())
 }
 
 pub fn delete_value(state: &AppState, value_id: &str) -> Result<(), String> {
@@ -639,7 +660,9 @@ pub fn delete_value(state: &AppState, value_id: &str) -> Result<(), String> {
         entry.payload.values.retain(|v| v.id != value_id);
         entry.updated_at = ts.clone();
         persist(state, key, entry)
-    })
+    })?;
+    state.notify_changed();
+    Ok(())
 }
 
 pub fn reveal_value(state: &AppState, value_id: &str) -> Result<String, String> {

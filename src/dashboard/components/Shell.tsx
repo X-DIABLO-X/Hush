@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { api } from "@shared/api";
 import {
   DEFAULT_PROJECT_ID,
+  VAULT_CHANGED_EVENT,
   type ProjectSummary,
   type SecretSummary,
 } from "@shared/types";
@@ -47,6 +49,15 @@ export function Shell({ onLocked }: { onLocked: () => void }) {
 
   useEffect(() => {
     refresh();
+  }, [refresh]);
+
+  // Pick up writes made outside this window — an MCP agent creating a project or storing a
+  // key, or the Quick Save popup — without waiting for the user to navigate away and back.
+  useEffect(() => {
+    const unlisten = listen(VAULT_CHANGED_EVENT, () => refresh());
+    return () => {
+      unlisten.then((f) => f());
+    };
   }, [refresh]);
 
   const selectProject = useCallback(

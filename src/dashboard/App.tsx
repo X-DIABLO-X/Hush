@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { api } from "@shared/api";
+import { VAULT_CHANGED_EVENT } from "@shared/types";
 import type { VaultStatus } from "@shared/types";
 import { Setup } from "./components/Setup";
 import { Unlock } from "./components/Unlock";
@@ -15,6 +17,16 @@ export default function App() {
 
   useEffect(() => {
     refreshStatus();
+  }, [refreshStatus]);
+
+  // The vault can change under us — an MCP agent writing secrets, the Quick Save popup, or
+  // the idle timer locking us out. Re-check on every such signal so the window is never
+  // showing a state the backend has already left behind.
+  useEffect(() => {
+    const unlisten = listen(VAULT_CHANGED_EVENT, () => refreshStatus());
+    return () => {
+      unlisten.then((f) => f());
+    };
   }, [refreshStatus]);
 
   // Any interaction in the dashboard counts as activity for the idle-lock timer.

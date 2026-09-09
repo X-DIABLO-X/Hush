@@ -29,7 +29,7 @@ fn main() {
                 .path()
                 .app_data_dir()
                 .expect("could not resolve app data dir");
-            let state = AppState::new(app_dir);
+            let state = AppState::new(app_dir, handle.clone());
             app.manage(state);
 
             tray::build(&handle)?;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import { api } from "@shared/api";
-import type { SecretDetail } from "@shared/types";
+import { VAULT_CHANGED_EVENT, type SecretDetail } from "@shared/types";
 import { Icon } from "@shared/ui/Icon";
 import { useToast } from "@shared/ui/Toast";
 
@@ -40,6 +41,18 @@ export function DetailPanel({ secretId, onChanged, onDeleted }: DetailPanelProps
     setNewLabel("");
     load();
   }, [secretId, load]);
+
+  // Reload if this key is edited elsewhere (an MCP agent, say) while it's open. Revealed
+  // plaintext is dropped rather than left showing a value that may no longer be current.
+  useEffect(() => {
+    const unlisten = listen(VAULT_CHANGED_EVENT, () => {
+      setRevealed({});
+      load();
+    });
+    return () => {
+      unlisten.then((f) => f());
+    };
+  }, [load]);
 
   if (!secretId || !detail) {
     return (
