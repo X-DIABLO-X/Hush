@@ -20,7 +20,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
-            Some(vec![]),
+            Some(vec!["--autostart".into()]),
         ))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
@@ -35,14 +35,11 @@ fn main() {
             tray::build(&handle)?;
 
             let state_ref = handle.state::<AppState>();
-            let (qa_shortcut, qs_shortcut, first_run) = {
+            let (qa_shortcut, qs_shortcut) = {
                 let settings = state_ref.settings.lock().unwrap();
-                let first_run =
-                    matches!(vault::status(&state_ref), vault::models::VaultStatus::Uninitialized);
                 (
                     settings.quick_access_shortcut.clone(),
                     settings.quick_save_shortcut.clone(),
-                    first_run,
                 )
             };
             if let Err(e) = shortcuts::apply(&handle, &qa_shortcut, &qs_shortcut) {
@@ -54,7 +51,13 @@ fn main() {
             // Local-only MCP endpoint so AI agents can ask for scoped vault access.
             mcp::server::spawn(app.handle().clone());
 
-            if first_run {
+            // Windows passes this flag when it launches Hush at login (see the autostart
+            // plugin registration above) — that launch should stay silent in the tray.
+            // Any other launch (Start Menu, desktop shortcut, taskbar pin) is the user
+            // deliberately opening the app, so it should show the dashboard immediately —
+            // exactly like every other Windows application does.
+            let launched_at_login = std::env::args().any(|a| a == "--autostart");
+            if !launched_at_login {
                 windows::show_dashboard(&handle);
             }
 
