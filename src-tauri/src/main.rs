@@ -46,6 +46,24 @@ fn main() {
                 eprintln!("failed to register global shortcuts: {e}");
             }
 
+            // Windows stores the autostart entry as an absolute path to the executable, so it
+            // goes stale the moment the app is reinstalled, moved, or (during development) run
+            // from a different build directory — leaving login pointed at a binary that may not
+            // even exist any more. Re-assert it on every launch so it always names this exe.
+            {
+                use tauri_plugin_autostart::ManagerExt;
+                let wants_autostart = state_ref.settings.lock().unwrap().autostart;
+                let autolaunch = handle.autolaunch();
+                let result = if wants_autostart {
+                    autolaunch.enable()
+                } else {
+                    autolaunch.disable()
+                };
+                if let Err(e) = result {
+                    eprintln!("failed to refresh autostart registration: {e}");
+                }
+            }
+
             vault::try_restore_cached_unlock(&state_ref);
 
             // Local-only MCP endpoint so AI agents can ask for scoped vault access.
