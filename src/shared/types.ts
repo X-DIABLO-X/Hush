@@ -79,6 +79,8 @@ export interface ConnectionInfo {
   id: string;
   projectId: string;
   projectName: string;
+  /** Approved project plus any the agent created itself. */
+  accessibleProjects: string[];
   clientName: string | null;
   status: McpConnectionStatus;
   createdAt: string;

@@ -54,24 +54,74 @@ pub fn definitions() -> Value {
             }
         },
         {
-            "name": "list_secrets",
-            "description": "List the secret keys in the approved project. Returns key names and \
-                             how many values each holds — never the values themselves.",
+            "name": "create_project",
+            "description": "Create a new project in the vault. This token immediately gains \
+                             access to the project it just created, so you can store secrets in \
+                             it right away by passing project_name to the secret tools. It does \
+                             not grant access to any pre-existing project.",
             "inputSchema": {
                 "type": "object",
-                "properties": { "access_token": { "type": "string" } },
+                "properties": {
+                    "access_token": { "type": "string" },
+                    "name": { "type": "string", "description": "Name for the new project. Must be unique." }
+                },
+                "required": ["access_token", "name"],
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "rename_project",
+            "description": "Rename a project this token can access.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "access_token": { "type": "string" },
+                    "project_name": { "type": "string", "description": "Current name, matched case-insensitively." },
+                    "new_name": { "type": "string" }
+                },
+                "required": ["access_token", "project_name", "new_name"],
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "delete_project",
+            "description": "Delete a project this token can access. The project must already be \
+                             empty — Hush refuses to delete one that still holds keys — and the \
+                             built-in Default project can never be deleted.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "access_token": { "type": "string" },
+                    "project_name": { "type": "string" },
+                    "confirm": { "type": "boolean", "description": "Must be true; deletion is permanent." }
+                },
+                "required": ["access_token", "project_name"],
+                "additionalProperties": false
+            }
+        },
+        {
+            "name": "list_secrets",
+            "description": "List the secret keys in a project. Returns key names and how many \
+                             values each holds — never the values themselves.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "access_token": { "type": "string" },
+                    "project_name": { "type": "string", "description": "Which accessible project to read. Defaults to the approved one." }
+                },
                 "required": ["access_token"],
                 "additionalProperties": false
             }
         },
         {
             "name": "get_secret",
-            "description": "Read the plaintext value(s) of one key in the approved project.",
+            "description": "Read the plaintext value(s) of one key.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "access_token": { "type": "string" },
-                    "key_name": { "type": "string", "description": "Key name, matched case-insensitively." }
+                    "key_name": { "type": "string", "description": "Key name, matched case-insensitively." },
+                    "project_name": { "type": "string", "description": "Which accessible project. Defaults to the approved one." }
                 },
                 "required": ["access_token", "key_name"],
                 "additionalProperties": false
@@ -79,15 +129,15 @@ pub fn definitions() -> Value {
         },
         {
             "name": "create_secret",
-            "description": "Store a new value under a key in the approved project, creating the \
-                             key if it does not exist yet.",
+            "description": "Store a new value under a key, creating the key if it does not exist yet.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "access_token": { "type": "string" },
                     "key_name": { "type": "string" },
                     "value": { "type": "string", "description": "The secret value to store." },
-                    "label": { "type": "string", "description": "Optional label, e.g. 'production'." }
+                    "label": { "type": "string", "description": "Optional label, e.g. 'production'." },
+                    "project_name": { "type": "string", "description": "Which accessible project. Defaults to the approved one." }
                 },
                 "required": ["access_token", "key_name", "value"],
                 "additionalProperties": false
@@ -102,7 +152,8 @@ pub fn definitions() -> Value {
                     "access_token": { "type": "string" },
                     "key_name": { "type": "string" },
                     "label_or_value_id": { "type": "string", "description": "The value's label, or its value id. Omit-equivalent shortcut: pass the label shown by get_secret." },
-                    "new_value": { "type": "string" }
+                    "new_value": { "type": "string" },
+                    "project_name": { "type": "string", "description": "Which accessible project. Defaults to the approved one." }
                 },
                 "required": ["access_token", "key_name", "label_or_value_id", "new_value"],
                 "additionalProperties": false
@@ -118,7 +169,8 @@ pub fn definitions() -> Value {
                     "access_token": { "type": "string" },
                     "key_name": { "type": "string" },
                     "label_or_value_id": { "type": "string", "description": "Delete just this value. Omit to delete the whole key." },
-                    "confirm": { "type": "boolean", "description": "Required (true) when deleting a whole key." }
+                    "confirm": { "type": "boolean", "description": "Required (true) when deleting a whole key." },
+                    "project_name": { "type": "string", "description": "Which accessible project. Defaults to the approved one." }
                 },
                 "required": ["access_token", "key_name"],
                 "additionalProperties": false
@@ -186,12 +238,61 @@ fn authorized_and_unlocked(
     Ok(row)
 }
 
-/// Resolves a key name inside the pairing's project to its key id.
-fn resolve_key(state: &AppState, row: &ConnectionRow, key_name: &str) -> Result<String, String> {
-    bridge::find_key_id_by_name(state, &row.project_id, key_name)?.ok_or_else(|| {
+/// Human-readable names of every project this pairing may touch.
+fn accessible_names(state: &AppState, row: &ConnectionRow) -> Vec<String> {
+    row.accessible_project_ids()
+        .iter()
+        .map(|id| bridge::project_name(state, id))
+        .collect()
+}
+
+/// Looks a project up by name and refuses it unless this pairing may touch it.
+fn accessible_project(
+    state: &AppState,
+    row: &ConnectionRow,
+    name: &str,
+) -> Result<(String, String), String> {
+    let project = bridge::find_project_by_name(state, name)?
+        .ok_or_else(|| format!("No project named \"{name}\" in this vault."))?;
+    if !row.can_access(&project.id) {
+        return Err(format!(
+            "This token is not approved for project \"{}\". It can reach: {}. Ask the user to \
+             approve a pairing for that project in Hush → Agents, or use create_project to make \
+             your own.",
+            project.name,
+            accessible_names(state, row).join(", ")
+        ));
+    }
+    Ok((project.id, project.name))
+}
+
+/// Which project a secret call targets: the one named in `project_name` when given (and
+/// permitted), otherwise the project the human originally approved.
+fn resolve_project(
+    state: &AppState,
+    row: &ConnectionRow,
+    args: &Value,
+) -> Result<(String, String), String> {
+    match opt_str_arg(args, "project_name") {
+        Some(name) => accessible_project(state, row, &name),
+        None => Ok((
+            row.project_id.clone(),
+            bridge::project_name(state, &row.project_id),
+        )),
+    }
+}
+
+/// Resolves a key name inside a project to its key id.
+fn resolve_key(
+    state: &AppState,
+    project_id: &str,
+    project_name: &str,
+    key_name: &str,
+) -> Result<String, String> {
+    bridge::find_key_id_by_name(state, project_id, key_name)?.ok_or_else(|| {
         format!(
-            "No key named \"{key_name}\" in project \"{}\". Call list_secrets to see what exists.",
-            bridge::project_name(state, &row.project_id)
+            "No key named \"{key_name}\" in project \"{project_name}\". Call list_secrets to see \
+             what exists."
         )
     })
 }
@@ -208,6 +309,9 @@ pub fn call(app: &AppHandle, name: &str, args: &Value) -> Result<String, String>
         "list_projects" => list_projects(state),
         "request_access" => request_access(app, state, args),
         "check_access" => check_access(state, args),
+        "create_project" => create_project(state, args),
+        "rename_project" => rename_project(state, args),
+        "delete_project" => delete_project(state, args),
         "list_secrets" => list_secrets(state, args),
         "get_secret" => get_secret(state, args),
         "create_secret" => create_secret(state, args),
@@ -303,24 +407,92 @@ fn request_access(app: &AppHandle, state: &AppState, args: &Value) -> Result<Str
 fn check_access(state: &AppState, args: &Value) -> Result<String, String> {
     let token = str_arg(args, "access_token")?;
     let conn = store::open(state)?;
-    let status = match store::find_by_token(&conn, &token)? {
-        Some(row) => row.status,
-        None => "not_found".to_string(),
+    let found = store::find_by_token(&conn, &token)?;
+
+    let (status, projects) = match &found {
+        Some(row) if row.status == store::STATUS_APPROVED => {
+            (row.status.clone(), accessible_names(state, row))
+        }
+        Some(row) => (row.status.clone(), Vec::new()),
+        None => ("not_found".to_string(), Vec::new()),
     };
+
     let message = match status.as_str() {
-        store::STATUS_APPROVED => "Approved — you can now call list_secrets and get_secret.",
+        store::STATUS_APPROVED => "Approved — you can now read and write secrets, and create \
+                                    projects of your own.",
         store::STATUS_PENDING => "Still pending. Ask the user to approve it in Hush → Agents.",
         store::STATUS_DENIED => "Denied by the user. Call request_access to ask again.",
         _ => "No pairing found for that token. It may have been revoked; call request_access.",
     };
-    pretty(json!({ "status": status, "message": message }))
+
+    pretty(json!({
+        "status": status,
+        "accessible_projects": projects,
+        "message": message,
+    }))
+}
+
+fn create_project(state: &AppState, args: &Value) -> Result<String, String> {
+    let conn = store::open(state)?;
+    let row = authorized_and_unlocked(state, &conn, args)?;
+    let name = str_arg(args, "name")?;
+
+    let project_id = bridge::create_project(state, &name)?;
+    // The agent made it, so it may use it — otherwise the project it just created would be
+    // unreachable by the only token that knows about it. Pre-existing projects stay closed.
+    store::grant_project(&conn, &row.id, &project_id)?;
+
+    pretty(json!({
+        "ok": true,
+        "project": name,
+        "project_id": project_id,
+        "accessible_projects": accessible_names(state, &row),
+        "message": format!(
+            "Created project \"{name}\" and granted this token access to it. Pass \
+             project_name: \"{name}\" to the secret tools to use it."
+        ),
+    }))
+}
+
+fn rename_project(state: &AppState, args: &Value) -> Result<String, String> {
+    let conn = store::open(state)?;
+    let row = authorized_and_unlocked(state, &conn, args)?;
+    let current = str_arg(args, "project_name")?;
+    let new_name = str_arg(args, "new_name")?;
+
+    let (project_id, project_name) = accessible_project(state, &row, &current)?;
+    bridge::rename_project(state, &project_id, &new_name)?;
+
+    pretty(json!({
+        "ok": true,
+        "project_id": project_id,
+        "from": project_name,
+        "to": new_name,
+    }))
+}
+
+fn delete_project(state: &AppState, args: &Value) -> Result<String, String> {
+    let conn = store::open(state)?;
+    let row = authorized_and_unlocked(state, &conn, args)?;
+    let name = str_arg(args, "project_name")?;
+
+    let (project_id, project_name) = accessible_project(state, &row, &name)?;
+    if !bool_arg(args, "confirm") {
+        return Err(format!(
+            "Deleting project \"{project_name}\" is permanent. Re-run with confirm: true."
+        ));
+    }
+    bridge::delete_project(state, &project_id)?;
+
+    pretty(json!({ "ok": true, "deleted": project_name, "project_id": project_id }))
 }
 
 fn list_secrets(state: &AppState, args: &Value) -> Result<String, String> {
     let conn = store::open(state)?;
     let row = authorized_and_unlocked(state, &conn, args)?;
+    let (project_id, project_name) = resolve_project(state, &row, args)?;
 
-    let secrets: Vec<Value> = bridge::list_secrets(state, &row.project_id)?
+    let secrets: Vec<Value> = bridge::list_secrets(state, &project_id)?
         .into_iter()
         .map(|s| {
             json!({
@@ -334,7 +506,7 @@ fn list_secrets(state: &AppState, args: &Value) -> Result<String, String> {
         .collect();
 
     pretty(json!({
-        "project": bridge::project_name(state, &row.project_id),
+        "project": project_name,
         "secrets": secrets,
     }))
 }
@@ -342,9 +514,10 @@ fn list_secrets(state: &AppState, args: &Value) -> Result<String, String> {
 fn get_secret(state: &AppState, args: &Value) -> Result<String, String> {
     let conn = store::open(state)?;
     let row = authorized_and_unlocked(state, &conn, args)?;
+    let (project_id, project_name) = resolve_project(state, &row, args)?;
     let key_name = str_arg(args, "key_name")?;
 
-    let key_id = resolve_key(state, &row, &key_name)?;
+    let key_id = resolve_key(state, &project_id, &project_name, &key_name)?;
     let detail = vault::get_secret(state, &key_id)?;
 
     let mut values = Vec::with_capacity(detail.values.len());
@@ -362,6 +535,7 @@ fn get_secret(state: &AppState, args: &Value) -> Result<String, String> {
 fn create_secret(state: &AppState, args: &Value) -> Result<String, String> {
     let conn = store::open(state)?;
     let row = authorized_and_unlocked(state, &conn, args)?;
+    let (project_id, project_name) = resolve_project(state, &row, args)?;
     let key_name = str_arg(args, "key_name")?;
     let value = args
         .get("value")
@@ -369,20 +543,22 @@ fn create_secret(state: &AppState, args: &Value) -> Result<String, String> {
         .ok_or("missing required argument `value` (expected a string)")?;
     let label = opt_str_arg(args, "label");
 
-    let value_id = bridge::add_value_by_name(state, &row.project_id, &key_name, value, label.clone())?;
+    let value_id = bridge::add_value_by_name(state, &project_id, &key_name, value, label.clone())?;
 
     pretty(json!({
         "ok": true,
+        "project": project_name,
         "key": key_name,
         "label": label,
         "value_id": value_id,
-        "message": format!("Stored a value under \"{key_name}\"."),
+        "message": format!("Stored a value under \"{key_name}\" in \"{project_name}\"."),
     }))
 }
 
 fn update_secret(state: &AppState, args: &Value) -> Result<String, String> {
     let conn = store::open(state)?;
     let row = authorized_and_unlocked(state, &conn, args)?;
+    let (project_id, project_name) = resolve_project(state, &row, args)?;
     let key_name = str_arg(args, "key_name")?;
     let selector = str_arg(args, "label_or_value_id")?;
     let new_value = args
@@ -390,7 +566,7 @@ fn update_secret(state: &AppState, args: &Value) -> Result<String, String> {
         .and_then(Value::as_str)
         .ok_or("missing required argument `new_value` (expected a string)")?;
 
-    let key_id = resolve_key(state, &row, &key_name)?;
+    let key_id = resolve_key(state, &project_id, &project_name, &key_name)?;
     let detail = vault::get_secret(state, &key_id)?;
     let target = find_value(&detail, &selector)?;
 
@@ -408,10 +584,11 @@ fn update_secret(state: &AppState, args: &Value) -> Result<String, String> {
 fn delete_secret(state: &AppState, args: &Value) -> Result<String, String> {
     let conn = store::open(state)?;
     let row = authorized_and_unlocked(state, &conn, args)?;
+    let (project_id, project_name) = resolve_project(state, &row, args)?;
     let key_name = str_arg(args, "key_name")?;
     let selector = opt_str_arg(args, "label_or_value_id");
 
-    let key_id = resolve_key(state, &row, &key_name)?;
+    let key_id = resolve_key(state, &project_id, &project_name, &key_name)?;
     let detail = vault::get_secret(state, &key_id)?;
 
     match selector {

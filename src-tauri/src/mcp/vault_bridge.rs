@@ -24,6 +24,20 @@ pub fn list_projects(state: &AppState) -> Result<Vec<ProjectInfo>, String> {
         .collect())
 }
 
+pub fn create_project(state: &AppState, name: &str) -> Result<String, String> {
+    vault::create_project(state, name)
+}
+
+pub fn rename_project(state: &AppState, id: &str, name: &str) -> Result<(), String> {
+    vault::rename_project(state, id, name)
+}
+
+/// The vault refuses to delete a project that still holds keys, and refuses to delete the
+/// built-in default project — both surface here as plain error strings for the agent.
+pub fn delete_project(state: &AppState, id: &str) -> Result<(), String> {
+    vault::delete_project(state, id)
+}
+
 pub fn list_secrets(state: &AppState, project_id: &str) -> Result<Vec<SecretSummary>, String> {
     vault::list_secrets(state, project_id, None, false)
 }

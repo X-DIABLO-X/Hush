@@ -28,6 +28,10 @@ pub struct ConnectionInfo {
     pub id: String,
     pub project_id: String,
     pub project_name: String,
+    /// Every project this pairing can reach — the approved one plus any the agent created
+    /// for itself. Surfaced so the human can see a connection's real reach, not just what
+    /// they originally approved.
+    pub accessible_projects: Vec<String>,
     pub client_name: Option<String>,
     pub status: String,
     pub created_at: String,
@@ -44,10 +48,16 @@ pub struct McpServerInfo {
 impl ConnectionInfo {
     pub fn from_row(state: &AppState, row: store::ConnectionRow) -> Self {
         let project_name = vault_bridge::project_name(state, &row.project_id);
+        let accessible_projects = row
+            .accessible_project_ids()
+            .iter()
+            .map(|id| vault_bridge::project_name(state, id))
+            .collect();
         Self {
             id: row.id,
             project_id: row.project_id,
             project_name,
+            accessible_projects,
             client_name: row.client_name,
             status: row.status,
             created_at: row.created_at,

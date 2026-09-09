@@ -28,7 +28,31 @@ pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         );
         CREATE INDEX IF NOT EXISTS idx_mcp_connections_token
             ON mcp_connections (token_hash);",
-    )
+    )?;
+
+    // Projects the agent created for itself, comma-separated. The human-approved project
+    // stays in `project_id`; this only ever widens a pairing to projects that did not exist
+    // when it was approved, never to someone else's pre-existing ones.
+    let has_extra_column = {
+        let mut stmt = conn.prepare("PRAGMA table_info(mcp_connections)")?;
+        let mut rows = stmt.query([])?;
+        let mut found = false;
+        while let Some(row) = rows.next()? {
+            if row.get::<_, String>(1)? == "extra_project_ids" {
+                found = true;
+                break;
+            }
+        }
+        found
+    };
+    if !has_extra_column {
+        conn.execute(
+            "ALTER TABLE mcp_connections ADD COLUMN extra_project_ids TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+    }
+
+    Ok(())
 }
 
 /// Opens a fresh connection the same way the rest of the app does (one per call, no pool)
@@ -43,23 +67,48 @@ pub fn open(state: &AppState) -> Result<Connection, String> {
 pub struct ConnectionRow {
     pub id: String,
     pub project_id: String,
+    pub extra_project_ids: String,
     pub client_name: Option<String>,
     pub status: String,
     pub created_at: String,
     pub approved_at: Option<String>,
 }
 
-const SELECT_COLS: &str =
-    "id, project_id, client_name, status, created_at, approved_at FROM mcp_connections";
+impl ConnectionRow {
+    /// Every project this pairing may touch: the one the human approved, plus any the agent
+    /// created itself afterwards.
+    pub fn accessible_project_ids(&self) -> Vec<String> {
+        let mut ids = vec![self.project_id.clone()];
+        for extra in self
+            .extra_project_ids
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if !ids.iter().any(|id| id == extra) {
+                ids.push(extra.to_string());
+            }
+        }
+        ids
+    }
+
+    pub fn can_access(&self, project_id: &str) -> bool {
+        self.accessible_project_ids().iter().any(|id| id == project_id)
+    }
+}
+
+const SELECT_COLS: &str = "id, project_id, extra_project_ids, client_name, status, created_at, \
+                           approved_at FROM mcp_connections";
 
 fn map_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConnectionRow> {
     Ok(ConnectionRow {
         id: row.get(0)?,
         project_id: row.get(1)?,
-        client_name: row.get(2)?,
-        status: row.get(3)?,
-        created_at: row.get(4)?,
-        approved_at: row.get(5)?,
+        extra_project_ids: row.get(2)?,
+        client_name: row.get(3)?,
+        status: row.get(4)?,
+        created_at: row.get(5)?,
+        approved_at: row.get(6)?,
     })
 }
 
@@ -126,6 +175,35 @@ pub fn set_status(
         params![status, approved_at, id],
     )
     .map_err(|e| e.to_string())
+}
+
+/// Widens a pairing to a project the agent just created. No-op if it already has it.
+pub fn grant_project(conn: &Connection, id: &str, project_id: &str) -> Result<(), String> {
+    let current: String = conn
+        .query_row(
+            "SELECT extra_project_ids FROM mcp_connections WHERE id = ?1",
+            params![id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+
+    let mut ids: Vec<String> = current
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    if ids.iter().any(|existing| existing == project_id) {
+        return Ok(());
+    }
+    ids.push(project_id.to_string());
+
+    conn.execute(
+        "UPDATE mcp_connections SET extra_project_ids = ?1 WHERE id = ?2",
+        params![ids.join(","), id],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// Revoking removes the pairing outright — the agent's token stops resolving and it has to

@@ -219,12 +219,21 @@ function ConnectionIdentity({
       </div>
       <div className="mt-0.5 flex items-center gap-1.5 text-[12px] text-zinc-500">
         <Icon name="layers" className="h-3.5 w-3.5 shrink-0" />
-        <span className="truncate">{connection.projectName}</span>
+        <span className="truncate">
+          {connection.accessibleProjects?.length
+            ? connection.accessibleProjects.join(", ")
+            : connection.projectName}
+        </span>
         <span className="text-zinc-700">·</span>
         <span className="shrink-0">
           {whenLabel} {relativeTime(when)}
         </span>
       </div>
+      {connection.accessibleProjects?.length > 1 && (
+        <div className="mt-0.5 text-[11px] text-zinc-600">
+          Approved for {connection.projectName}; the rest are projects this agent created.
+        </div>
+      )}
     </div>
   );
 }
