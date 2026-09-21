@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod crypto;
 pub mod db;
 pub mod dpapi;
@@ -376,6 +377,7 @@ pub fn delete_project(state: &AppState, id: &str) -> Result<(), String> {
     if id == DEFAULT_PROJECT_ID {
         return Err("The Default project can't be deleted".into());
     }
+    backup::snapshot(&state.paths, "pre-delete-project");
     let count = key_counts_by_project(state)?.get(id).copied().unwrap_or(0);
     if count > 0 {
         return Err(format!(
@@ -572,6 +574,7 @@ pub fn set_category(state: &AppState, id: &str, category: Option<String>) -> Res
 }
 
 pub fn delete_key(state: &AppState, id: &str) -> Result<(), String> {
+    backup::snapshot(&state.paths, "pre-delete-key");
     with_unlocked(state, |_key, cache| {
         cache.remove(id);
         let conn = db::open(&state.paths.db_path).map_err(|e| e.to_string())?;
@@ -651,6 +654,7 @@ pub fn update_value(
 }
 
 pub fn delete_value(state: &AppState, value_id: &str) -> Result<(), String> {
+    backup::snapshot(&state.paths, "pre-delete-value");
     let ts = now();
     with_unlocked(state, |key, cache| {
         let entry = cache
@@ -734,6 +738,7 @@ pub fn export_vault(state: &AppState, path: &std::path::Path, pin: &str) -> Resu
 }
 
 pub fn import_vault(state: &AppState, path: &std::path::Path, pin: &str) -> Result<usize, String> {
+    backup::snapshot(&state.paths, "pre-import");
     let data = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let file: ExportFile = serde_json::from_str(&data).map_err(|e| e.to_string())?;
     let key = kdf::verify_pin(&file.meta, pin).ok_or("incorrect backup PIN")?;

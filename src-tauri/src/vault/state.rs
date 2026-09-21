@@ -108,6 +108,8 @@ impl AppState {
     pub fn new(app_dir: PathBuf, app: tauri::AppHandle) -> Self {
         std::fs::create_dir_all(&app_dir).ok();
         let paths = Paths::new(app_dir);
+        // Before anything opens the DB (and so before any schema migration runs).
+        super::backup::snapshot(&paths, "launch");
         let settings = crate::settings::load(&paths.settings_path);
         let initial = if paths.meta_path.exists() {
             VaultRuntime::Locked
@@ -133,5 +135,6 @@ impl AppState {
     pub fn notify_changed(&self) {
         use tauri::Emitter;
         let _ = self.app.emit(VAULT_CHANGED_EVENT, ());
+        super::backup::snapshot_if_due(&self.paths);
     }
 }
