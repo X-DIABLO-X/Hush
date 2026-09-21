@@ -49,8 +49,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             lock_policy: LockPolicy::default(),
-            quick_access_shortcut: "Ctrl+Alt+H".to_string(),
-            quick_save_shortcut: "Ctrl+Shift+Space".to_string(),
+            quick_access_shortcut: "Ctrl+Shift+Space".to_string(),
+            quick_save_shortcut: "Ctrl+Alt+S".to_string(),
             autostart: true,
             clipboard_auto_clear: true,
             clipboard_clear_seconds: 30,
